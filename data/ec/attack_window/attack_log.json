@@ -1,0 +1,12 @@
+[
+  {
+    "attack": "eclipse",
+    "victim": "node-5",
+    "start": 1795206009.35317,
+    "start_local": "2026-11-20 21:20:09",
+    "attackers": 4,
+    "cl_eclipsed": true,
+    "end": 1795206935.6176233,
+    "end_local": "2026-11-20 21:35:35"
+  }
+]

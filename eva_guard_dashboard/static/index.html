@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>EVA-Guard Dashboard</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #1f2430; background: #f6f7f9; margin: 0; padding: 20px;
+  }
+  header { margin-bottom: 18px; }
+  header h1 { font-size: 20px; margin: 0 0 4px 0; }
+  header p { font-size: 13px; color: #6b7280; margin: 0; }
+  #status-bar { font-size: 12px; color: #6b7280; margin-top: 6px; }
+  #status-bar .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .card {
+    background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px 14px;
+  }
+  .card.flagged { background: #fef2f2; border-color: #fecaca; }
+  .card.down { background: #f3f4f6; border-color: #d1d5db; opacity: 0.75; }
+  .card .name-row { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 14px; }
+  .card .client-line { font-size: 11px; color: #9ca3af; margin-bottom: 8px; }
+  .card .metric { display: flex; justify-content: space-between; font-size: 12px; color: #4b5563; padding: 2px 0; }
+  .card .metric b { color: #1f2430; font-variant-numeric: tabular-nums; }
+  .pulse { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; margin-top: 6px; }
+  .badge.eclipse { background: #fee2e2; color: #991b1b; }
+  .badge.dos_p2p { background: #ffedd5; color: #9a3412; }
+  .docker-chip { font-size: 10px; padding: 1px 6px; border-radius: 6px; margin-right: 4px; display: inline-block; }
+  .docker-chip.up { background: #dcfce7; color: #166534; }
+  .docker-chip.down { background: #fee2e2; color: #991b1b; }
+  .badge.v-confirmed { background: #dc2626; color: #fff; }
+  .badge.v-not_confirmed { background: #e0f2fe; color: #075985; }
+  .badge.v-inconclusive { background: #f3f4f6; color: #4b5563; }
+  .badge.v-pending { background: #fef3c7; color: #92400e; }
+  .badge.v-error { background: #fef3c7; color: #92400e; }
+  .verdict-line { margin-top: 8px; padding: 6px 8px; border-radius: 6px; font-size: 13px; font-weight: 800; letter-spacing: 0.02em; }
+  .verdict-line.v-confirmed { background: #dc2626; color: #fff; }
+  .verdict-line.v-not_confirmed { background: #e0f2fe; color: #075985; }
+  .verdict-line.v-inconclusive { background: #f3f4f6; color: #4b5563; }
+  .verdict-line.v-pending, .verdict-line.v-error { background: #fef3c7; color: #92400e; }
+  .verdict-note { font-size: 10px; color: #6b7280; margin-top: 2px; }
+  .conf-box { margin-top: 8px; border-top: 1px dashed #fca5a5; padding-top: 6px; }
+  .conf-box .why-title { color: #991b1b; }
+  .conf-sig { display: flex; justify-content: space-between; font-size: 11px; color: #4b5563; padding: 1px 0; }
+  .conf-sig b.y { color: #b91c1c; } .conf-sig b.n { color: #6b7280; } .conf-sig b.na { color: #c0c4cc; font-weight: 400; }
+  .llm-box { margin-top: 8px; border-top: 1px dashed #c4b5fd; padding-top: 6px; }
+  .llm-box .why-title { color: #5b21b6; }
+  .llm-head { font-size: 12px; font-weight: 600; color: #1f2430; }
+  .llm-text { font-size: 11px; color: #4b5563; margin-top: 3px; line-height: 1.4; }
+  .llm-evidence { margin: 4px 0 2px 16px; padding: 0; }
+  .llm-evidence li { margin: 1px 0; }
+  .llm-cite { font-size: 10px; color: #6b7280; margin-top: 3px; }
+  .llm-cite summary { cursor: pointer; color: #5b21b6; }
+  .llm-cite div { margin: 2px 0 4px 10px; font-style: italic; }
+  .why-box { margin-top: 8px; border-top: 1px dashed #fecaca; padding-top: 6px; }
+  .why-box .why-title { font-size: 10px; text-transform: uppercase; letter-spacing: 0.03em; color: #9a3412; margin-bottom: 3px; }
+  .why-row { display: flex; justify-content: space-between; font-size: 11px; padding: 1px 0; }
+  .why-row .why-name { color: #7c2d12; font-family: ui-monospace, monospace; font-size: 10px; }
+  .why-row .why-val { font-variant-numeric: tabular-nums; }
+  .why-row .why-val .median { color: #9ca3af; font-weight: 400; }
+  h2 { font-size: 14px; color: #374151; margin: 0 0 10px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; overflow: hidden; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid #f1f2f4; white-space: nowrap; }
+  th { color: #6b7280; font-weight: 600; background: #fafafa; }
+  .card.flagged { cursor: pointer; }
+  .pill { display: inline-block; margin-top: 8px; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .pill.v-confirmed { background: #fee2e2; color: #991b1b; }
+  .pill.v-pending { background: #fef3c7; color: #92400e; }
+  .pill.v-not_confirmed { background: #e0f2fe; color: #075985; }
+  .pill.v-inconclusive, .pill.v-none { background: #f3f4f6; color: #4b5563; }
+  .pill.v-error { background: #fef3c7; color: #92400e; }
+  #attacks { margin-bottom: 20px; }
+  .no-attack { font-size: 12px; color: #6b7280; background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px 14px; }
+  .attack-panel { background: #fff; border: 1px solid #fecaca; border-left: 4px solid #dc2626; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+  .attack-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .attack-head .attack-node { font-size: 15px; font-weight: 800; }
+  .attack-head .client-line { font-size: 11px; color: #9ca3af; }
+  .attack-head .badge { margin-top: 0; }
+  .attack-head .verdict-line { margin-top: 0; margin-left: auto; }
+  .attack-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 8px; }
+  .attack-cols .conf-box, .attack-cols .why-box, .attack-cols .llm-box { margin-top: 0; border-top: none; padding-top: 0; }
+  .attack-cols .sub-title { font-size: 10px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.03em; margin: 8px 0 3px; }
+  .attack-cols .verdict-line { margin: 0 0 2px; }
+  .attack-cols .why-title { font-size: 10px; text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 4px; font-weight: 700; }
+  .errors { font-size: 11px; color: #b45309; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 8px 10px; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>EVA-Guard &mdash; Live Network Dashboard</h1>
+  <p>Stage 1 (anomaly) + Stage 2 (eclipse/dos classifier) on your running collector's output.</p>
+  <div id="status-bar">connecting…</div>
+</header>
+
+<div id="errors-box"></div>
+<div id="client-errors"></div>
+
+<h2>Network inspector</h2>
+<div id="nodes" class="grid"></div>
+
+<h2>Attack analysis</h2>
+<div id="attacks"></div>
+
+<h2>Recent flags</h2>
+<table>
+  <thead><tr><th>Time</th><th>Node</th><th>Pair</th><th>Stage1 score</th><th>Stage2 label</th><th>Confidence</th><th>Confirmation</th><th>LLM hypothesis</th></tr></thead>
+  <tbody id="timeline-body"></tbody>
+</table>
+
+<script>
+var OPEN_CITES = {};
+
+var VERDICT_TEXT = {CONFIRMED: "confirmed", NOT_CONFIRMED: "not confirmed", INCONCLUSIVE: "inconclusive",
+                    PENDING: "confirming…", ERROR: "confirmation error"};
+// readable names for the correlation agent's evidence signals
+var SIGNAL_TEXT = {
+  "beacon_participation_prev_epoch_target_attesting_gwei_total": "Attestation participation ↓",
+  "eth_con_sync_distance": "Sync distance ↑ (exporter)",
+  "eth_con_sync_percentage": "Sync percentage ↓ (exporter)",
+  "cl_sync_distance": "Sync distance ↑ (beacon RPC)",
+  "cl_is_syncing": "Beacon reports syncing",
+  "chain_head_block": "Head block lags the pair"
+};
+function verdictLabel(c) {
+  if (!c) return "—";
+  var t = VERDICT_TEXT[c.verdict] || c.verdict;
+  return t + (c.available != null ? " (" + c.corroborating + "/" + c.available + " signals)" : "");
+}
+function fmtBytes(n) {
+  if (n == null || isNaN(n)) return "—";
+  var mb = n / (1024 * 1024);
+  return mb >= 1024 ? (mb / 1024).toFixed(2) + " GB" : mb.toFixed(0) + " MB";
+}
+function fmtNum(n, d) {
+  if (n == null || isNaN(n)) return "—";
+  return (+n).toFixed(d == null ? 0 : d);
+}
+function esc(s) {
+  var d = document.createElement("div");
+  d.textContent = s == null ? "" : String(s);
+  return d.innerHTML;
+}
+
+var VERDICT_SHORT = {CONFIRMED: "CONFIRMED", NOT_CONFIRMED: "NOT CONFIRMED", INCONCLUSIVE: "INCONCLUSIVE",
+                     PENDING: "CONFIRMING…", ERROR: "CONFIRMATION ERROR"};
+
+function isAttack(n) {
+  // Red only when it's an attack: Stage 1 flagged it AND Stage 2 didn't call it "normal".
+  // (With no Stage-2 model loaded, a Stage-1 anomaly still counts -- nothing cleared it.)
+  return !!n.flagged && n.stage2_label !== "normal";
+}
+function labelText(n) {
+  if (!n.stage2_label) return "anomalous";
+  return n.stage2_label + (n.stage2_confidence != null ? " " + (n.stage2_confidence * 100).toFixed(0) + "%" : "");
+}
+function el(tag, cls, text) {
+  var e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+// ---- compact node cards ----
+function renderNodes(nodes) {
+  var root = document.getElementById("nodes");
+  root.innerHTML = "";
+  nodes.forEach(function(n) {
+    var up = (String(n.el_up) === "1" || n.el_up === 1) && (String(n.cl_up) === "1" || n.cl_up === 1);
+    var attack = isAttack(n);
+    var card = el("div", "card" + (attack ? " flagged" : (up ? "" : " down")));
+
+    var nameRow = el("div", "name-row");
+    nameRow.appendChild(el("span", null, n.node_name));
+    var pulse = el("span", "pulse");
+    pulse.style.background = attack ? "#dc2626" : (up ? "#16a34a" : "#9ca3af");
+    nameRow.appendChild(pulse);
+    card.appendChild(nameRow);
+    card.appendChild(el("div", "client-line", (n.el_client || "?") + " / " + (n.cl_client || "?")));
+
+    if (n.docker && n.docker.length) {
+      var dockerLine = el("div");
+      dockerLine.style.marginBottom = "6px";
+      n.docker.forEach(function(c) {
+        var chip = el("span", "docker-chip " + (c.running ? "up" : "down"), c.layer);
+        chip.title = c.name + " — " + c.status;
+        dockerLine.appendChild(chip);
+      });
+      card.appendChild(dockerLine);
+    }
+
+    var dash = function(v) { return v != null ? v : "—"; };
+    [
+      ["Peers (EL/CL)", dash(n.el_peers) + " / " + dash(n.cl_peers_connected)],
+      ["Head block", dash(n.el_head_block)],
+      ["Head slot", dash(n.cl_head_slot)],
+      ["Sync distance", dash(n.cl_sync_distance)],
+      ["RPC ms (EL/CL)", fmtNum(n.el_rpc_ms, 1) + " / " + fmtNum(n.cl_rpc_ms, 1)],
+      ["CPU (proxy)", fmtNum(n.cpu, 3)],
+      ["Mem", fmtBytes(n.mem)],
+      ["Stage1 score", fmtNum(n.stage1_score, 3)],
+    ].forEach(function(m) {
+      var row = el("div", "metric");
+      row.appendChild(el("span", null, m[0]));
+      row.appendChild(el("b", null, m[1]));
+      card.appendChild(row);
+    });
+
+    if (attack) {
+      var cf = n.confirmation;
+      var v = cf ? cf.verdict : null;
+      card.appendChild(el("span", "pill v-" + (v ? v.toLowerCase() : "none"),
+                          labelText(n) + (v ? " · " + (VERDICT_SHORT[v] || v) : "")));
+      card.title = "Click for the full analysis below";
+      card.addEventListener("click", function() {
+        var target = document.getElementById("attack-" + n.node_name);
+        if (target) target.scrollIntoView({behavior: "smooth", block: "start"});
+      });
+    }
+    root.appendChild(card);
+  });
+}
+
+// ---- one analysis panel per attacked node, under the grid ----
+function evidenceColumn(n) {
+  var cf = n.confirmation;
+  var box = el("div", "conf-box");
+  box.appendChild(el("div", "why-title", "3 · Confirmation (confirmation agent)"));
+  if (!cf) { box.appendChild(el("div", "llm-text", "no confirmation yet")); return box; }
+  var icon = {CONFIRMED: "✔ ", NOT_CONFIRMED: "✖ ", INCONCLUSIVE: "? ", PENDING: "… ", ERROR: "! "}[cf.verdict] || "";
+  box.appendChild(el("div", "verdict-line v-" + String(cf.verdict).toLowerCase(),
+    icon + (VERDICT_SHORT[cf.verdict] || cf.verdict).replace("…", "") +
+    (cf.available != null ? " — " + cf.corroborating + "/" + cf.available + " signals" : "")));
+  if ((n.confirmations_pending || 0) > 0) {
+    box.appendChild(el("div", "verdict-note", cf.verdict === "PENDING"
+      ? "collecting evidence… needs " + cf.needed + " signals"
+      : "still collecting evidence (the count can go up)"));
+  }
+  box.appendChild(el("div", "sub-title", "Evidence (correlation agent) · needs " + cf.needed + " to confirm"));
+  if (!cf.signals || !Object.keys(cf.signals).length) {
+    box.appendChild(el("div", "llm-text", "collecting the first evidence…"));
+    return box;
+  }
+  Object.keys(cf.signals).forEach(function(k) {
+    var v = cf.signals[k];
+    var row = el("div", "conf-sig");
+    row.appendChild(el("span", null, SIGNAL_TEXT[k] || k));
+    row.appendChild(el("b", v === true ? "y" : v === false ? "n" : "na", v === true ? "yes" : v === false ? "no" : "no data"));
+    box.appendChild(row);
+  });
+  return box;
+}
+
+function featuresColumn(n) {
+  var box = el("div", "why-box");
+  box.appendChild(el("div", "why-title", "1 · Detection (ML)"));
+  [["Stage 1 anomaly score", fmtNum(n.stage1_score, 3)],
+   ["Stage 2 label", n.stage2_label || "—"],
+   ["Stage 2 confidence", n.stage2_confidence != null ? (n.stage2_confidence * 100).toFixed(0) + "%" : "—"]
+  ].forEach(function(m) {
+    var row = el("div", "conf-sig");
+    row.appendChild(el("span", null, m[0]));
+    row.appendChild(el("b", null, m[1]));
+    box.appendChild(row);
+  });
+  box.appendChild(el("div", "sub-title", "Top features driving this"));
+  if (!n.top_features || !n.top_features.length) { box.appendChild(el("div", "llm-text", "—")); return box; }
+  n.top_features.forEach(function(f) {
+    var row = el("div", "why-row");
+    row.appendChild(el("span", "why-name", f.name));
+    var val = el("span", "why-val");
+    val.innerHTML = fmtNum(f.value, 2) +
+      (f.median != null ? " <span class='median'>(med " + fmtNum(f.median, 2) + ")</span>" : "");
+    row.appendChild(val);
+    box.appendChild(row);
+  });
+  return box;
+}
+
+function interpretationColumn(n) {
+  var it = n.interpretation;
+  var box = el("div", "llm-box");
+  box.appendChild(el("div", "why-title", "2 · AI interpretation (interpretation agent)"));
+  var head = el("div", "llm-head"), body = el("div", "llm-text");
+  if (!it) {
+    head.textContent = "not requested";
+    body.textContent = "start the dashboard with --interpret to get an LLM explanation";
+  } else if (it.status === "pending") {
+    head.textContent = "interpreting…";
+  } else if (it.status === "error") {
+    head.textContent = "interpretation failed";
+    body.textContent = it.explanation || "";
+  } else if (it.fallback) {
+    head.textContent = "no LLM answer" + (it.fallback_reason ? " (" + it.fallback_reason + ")" : "");
+    body.textContent = it.explanation || "";
+  } else {
+    head.textContent = "Hypothesis: " + (it.hypothesis || "?") +
+      (it.confidence ? " · " + it.confidence + " confidence" : "") +
+      (it.agreement_with_stage2 === "agrees" ? " · agrees with Stage 2"
+        : it.agreement_with_stage2 === "disagrees" ? " · disagrees with Stage 2" : "");
+    body.textContent = it.explanation || "";
+    if (it.evidence && it.evidence.length) {
+      var ul = el("ul", "llm-evidence");
+      it.evidence.forEach(function(ev) {
+        ul.appendChild(el("li", null, (ev.feature ? ev.feature + ": " : "") + (ev.observation || "") +
+                                      (ev.passage ? " [" + ev.passage + "]" : " (general reasoning)")));
+      });
+      body.appendChild(ul);
+    }
+    if (!it.grounded) body.appendChild(el("div", "llm-cite", "not grounded in the corpus"));
+    (it.citations || []).forEach(function(c) {
+      var d = el("details", "llm-cite");
+      var key = n.node_name + "|" + c.source + "|" + c.section + "|" + c.excerpt.slice(0, 40);
+      d.open = !!OPEN_CITES[key];       // panels are redrawn every 5s; keep what the user opened
+      d.addEventListener("toggle", function() { OPEN_CITES[key] = d.open; });
+      d.appendChild(el("summary", null, "[" + c.n + "] " + c.source + (c.section ? " — " + c.section : "")));
+      d.appendChild(el("div", null, c.excerpt + (c.excerpt && c.excerpt.length >= 300 ? "…" : "")));
+      body.appendChild(d);
+    });
+  }
+  box.appendChild(head);
+  box.appendChild(body);
+  return box;
+}
+
+function renderAttacks(nodes) {
+  var root = document.getElementById("attacks");
+  root.innerHTML = "";
+  var attacked = nodes.filter(isAttack);
+  if (!attacked.length) {
+    root.appendChild(el("div", "no-attack", "No attack detected — all nodes look normal."));
+    return;
+  }
+  attacked.forEach(function(n) {
+    var panel = el("div", "attack-panel");
+    panel.id = "attack-" + n.node_name;
+
+    var head = el("div", "attack-head");
+    head.appendChild(el("span", "attack-node", n.node_name));
+    head.appendChild(el("span", "client-line", (n.el_client || "?") + " / " + (n.cl_client || "?")));
+    head.appendChild(el("span", "badge " + (n.stage2_label || ""), labelText(n)));
+    panel.appendChild(head);
+
+    // pipeline order: ML detection -> interpretation agent -> confirmation agent
+    var cols = el("div", "attack-cols");
+    cols.appendChild(featuresColumn(n));
+    cols.appendChild(interpretationColumn(n));
+    cols.appendChild(evidenceColumn(n));
+    panel.appendChild(cols);
+    root.appendChild(panel);
+  });
+}
+
+function renderTimeline(events) {
+  var body = document.getElementById("timeline-body");
+  body.innerHTML = "";
+  events.slice().reverse().forEach(function(e) {
+    var tr = document.createElement("tr");
+    var cells = [
+      new Date(e.timestamp * 1000).toLocaleString(),
+      e.node_name, e.pair,
+      fmtNum(e.stage1_score, 3),
+      e.stage2_label || "—",
+      e.stage2_confidence != null ? (e.stage2_confidence * 100).toFixed(0) + "%" : "—",
+      verdictLabel(e.confirmation),
+      !e.interpretation ? "—"
+        : e.interpretation.status === "pending" ? "interpreting…"
+        : e.interpretation.status === "skipped_not_attack" ? "— (not an attack)"
+        : e.interpretation.status === "reused" ? "(same episode)"
+        : e.interpretation.status === "dropped" ? "skipped (queue full)"
+        : e.interpretation.status === "error" ? "error"
+        : e.interpretation.fallback ? "no LLM answer"
+        : (e.interpretation.hypothesis || "?") +
+          (e.interpretation.grounded ? " (" + e.interpretation.citations.length + " cited)" : " (not grounded)"),
+    ];
+    cells.forEach(function(c) {
+      var td = document.createElement("td");
+      td.textContent = c;
+      tr.appendChild(td);
+    });
+    body.appendChild(tr);
+  });
+}
+
+function renderStatus(data) {
+  var bar = document.getElementById("status-bar");
+  var age = data.last_cycle_at ? (Date.now() / 1000 - data.last_cycle_at) : null;
+  var ok = age != null && age < 30;
+  bar.innerHTML = "";
+  var dot = document.createElement("span");
+  dot.className = "dot";
+  dot.style.background = ok ? "#16a34a" : "#dc2626";
+  bar.appendChild(dot);
+  bar.appendChild(document.createTextNode(
+    data.last_cycle_at ? ("last update " + Math.round(age) + "s ago") : "waiting for first cycle…"
+  ));
+  var sim = data.simulation;
+  if (sim) {
+    var tag = document.createElement("span");
+    tag.style.cssText = "margin-left:10px;padding:2px 8px;border-radius:999px;background:#ede9fe;color:#5b21b6;font-weight:600;";
+    tag.textContent = "SIMULATION: " + (sim.scenario === "ec" ? "eclipse" : sim.scenario.indexOf("ec/") === 0 ? "eclipse (" + sim.scenario.slice(3) + ")" : sim.scenario) +
+      " replay, poll " + sim.poll + "/" + sim.n_polls +
+      (sim.lap ? " (lap " + (sim.lap + 1) + ")" : "") +
+      (sim.finished ? ", finished" : "") +
+      (sim.rpc_synthesized ? ", rpc.csv rebuilt from metrics" : "");
+    bar.appendChild(tag);
+  }
+
+  var errBox = document.getElementById("errors-box");
+  errBox.innerHTML = "";
+  if (data.errors && data.errors.length) {
+    var box = document.createElement("div");
+    box.className = "errors";
+    box.innerHTML = data.errors.map(esc).join("<br>");
+    errBox.appendChild(box);
+  }
+}
+
+var pollingErrors = {};
+function renderPollingErrors() {
+  var el = document.getElementById("client-errors");
+  el.innerHTML = "";
+  var messages = Object.keys(pollingErrors).map(function(key) {
+    return pollingErrors[key];
+  });
+  if (!messages.length) return;
+  var box = document.createElement("div");
+  box.className = "errors";
+  box.textContent = messages.join(" | ");
+  el.appendChild(box);
+}
+
+function fetchJson(url) {
+  return fetch(url).then(function(response) {
+    if (!response.ok) throw new Error(url + " returned HTTP " + response.status);
+    return response.json();
+  });
+}
+
+function poll() {
+  fetchJson("/api/state").then(function(data) {
+    delete pollingErrors.state;
+    renderPollingErrors();
+    renderStatus(data);
+    renderNodes(data.nodes || []);
+    renderAttacks(data.nodes || []);
+  }).catch(function(error) {
+    pollingErrors.state = "Dashboard state request failed: " + error.message;
+    renderPollingErrors();
+  });
+  fetchJson("/api/timeline").then(function(data) {
+    delete pollingErrors.timeline;
+    renderPollingErrors();
+    renderTimeline(data.events || []);
+  }).catch(function(error) {
+    pollingErrors.timeline = "Dashboard timeline request failed: " + error.message;
+    renderPollingErrors();
+  });
+}
+
+poll();
+setInterval(poll, 5000);
+</script>
+</body>
+</html>
